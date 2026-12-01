@@ -18,6 +18,7 @@ namespace Merserwis\Component\BetterCategories\Administrator\Helper;
 
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
+use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
@@ -184,8 +185,45 @@ final class Diagnostics
         $value  = ($ids ? '' : Text::_('COM_BETTERCATEGORIES_DIAG_STORES_ALL') . ': ') . ($names ? implode(', ', $names) : '—');
         $rows[] = self::row('COM_BETTERCATEGORIES_STATUS_STORES', $value . ($bad ? ' · ' . Text::sprintf('COM_BETTERCATEGORIES_DIAG_STORES_BAD', implode(', ', $bad)) : ''),
             $bad || !$names ? 'warn' : 'ok', $bad || !$names ? 'COM_BETTERCATEGORIES_DIAG_STORES_HINT' : '');
+        $rows[] = self::warmUpRow();
 
         return $rows;
+    }
+
+    /**
+     * The warm-up task of Joomla's Scheduler (1.11.1): without it the first visitor after a save of the settings waits for
+     * the filter index and the lighter images. Missing, off, failing or not run for two days: a warning.
+     */
+    private static function warmUpRow(): array
+    {
+        $db    = Factory::getContainer()->get(DatabaseInterface::class);
+        $tasks = $db->setQuery($db->createQuery()
+            ->select($db->quoteName(['state', 'last_execution', 'last_exit_code', 'next_execution']))
+            ->from($db->quoteName('#__scheduler_tasks'))
+            ->where($db->quoteName('type') . ' = ' . $db->quote('bettercategories.warmup'))
+            ->where($db->quoteName('state') . ' IN (0, 1)')
+            ->order($db->quoteName('state') . ' DESC, ' . $db->quoteName('last_execution') . ' DESC'))->loadObjectList() ?: [];
+        $label = 'COM_BETTERCATEGORIES_DIAG_WARMUP';
+        if (!$tasks) {
+            return self::row($label, Text::_('COM_BETTERCATEGORIES_DIAG_WARMUP_NONE'), 'warn', 'COM_BETTERCATEGORIES_DIAG_WARMUP_NONE_HINT');
+        }
+        $task = $tasks[0];
+        if ((int) $task->state !== 1) {
+            return self::row($label, Text::_('COM_BETTERCATEGORIES_STATE_OFF'), 'warn', 'COM_BETTERCATEGORIES_DIAG_WARMUP_OFF_HINT');
+        }
+        $date  = fn (?string $d): string => $d ? HTMLHelper::_('date', $d, Text::_('DATE_FORMAT_LC5')) : '—';
+        $value = Text::sprintf('COM_BETTERCATEGORIES_DIAG_WARMUP_VALUE', $date($task->last_execution), $date($task->next_execution));
+        if (!$task->last_execution) {
+            return self::row($label, $value, 'warn', 'COM_BETTERCATEGORIES_DIAG_WARMUP_LATE_HINT');
+        }
+        // 0 done, 123 to be resumed on the next run
+        if ($task->last_exit_code !== null && !\in_array((int) $task->last_exit_code, [0, 123], true)) {
+            return self::row($label, $value . ' · ' . Text::sprintf('COM_BETTERCATEGORIES_DIAG_WARMUP_CODE', (int) $task->last_exit_code), 'warn', 'COM_BETTERCATEGORIES_DIAG_WARMUP_FAIL_HINT');
+        }
+        // the Scheduler keeps its times in UTC
+        $late = strtotime($task->last_execution . ' UTC') < time() - 2 * 86400;
+
+        return self::row($label, $value, $late ? 'warn' : 'ok', $late ? 'COM_BETTERCATEGORIES_DIAG_WARMUP_LATE_HINT' : '');
     }
 
     private static function checkServer(): array

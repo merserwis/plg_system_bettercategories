@@ -45,7 +45,7 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
     private const RATIOS     = ['1-1' => '1 / 1', '4-3' => '4 / 3', '3-2' => '3 / 2', '16-9' => '16 / 9', '3-4' => '3 / 4'];
     private const HOVERS     = ['none', 'zoom', 'zoom_out', 'lift', 'shine', 'grayscale', 'tint_reveal', 'tint_show', 'tilt', 'ring'];
     private const DIRECTIONS = ['rows', 'columns', 'scroll', 'inline'];
-    private const VERSION    = '1.11.0';
+    private const VERSION    = '1.11.1';
 
     /** Version of the administrator scripts and styles (cache busting together with the file time). */
     public const ASSET_VERSION = self::VERSION;
@@ -645,6 +645,56 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
         $this->warmLanguage = null;
 
         return ['done' => $done, 'thumbs' => $thumbs, 'index' => $index, 'filters' => $filtersOn];
+    }
+
+    /**
+     * The Filter Statistics page (1.11.1): for a value of a filter that found nothing, the products of the categories where
+     * that happened which hold no value of the filter at all — a parameter missing from the description, a field left
+     * empty: the ones to complete. Read as the site reads them (its default language). null for a filter every product
+     * has (price, sale, stock) or one no longer set.
+     *
+     * @param  array<int, int[]>  $where  store id => category ids (0: the home page of the store)
+     *
+     * @return array{ids: int[], incomplete: bool}|null  incomplete: the index of the descriptions was not finished in time
+     */
+    public function productsWithoutValue(string $key, array $where, float $until): ?array
+    {
+        $this->warmLanguage = (string) ComponentHelper::getParams('com_languages')->get('site', 'en-GB');
+        $ids   = [];
+        $known = $incomplete = false;
+        try {
+            foreach ($where as $appId => $cats) {
+                // one object a store: its definitions are kept in it
+                $filters           = new \Merserwis\Plugin\System\BetterCategories\Filter\Filters($this, $this->params);
+                $filters->deadline = $until;
+                $defs              = $filters->definitions((int) $appId);
+                $def               = array_values(array_filter($defs, fn (array $d): bool => $d['key'] === $key))[0] ?? null;
+                if (!$def || !\in_array($def['type'], ['field', 'param', 'feature'], true)) {
+                    continue;
+                }
+                $known      = true;
+                $categories = $this->loadCategories((int) $appId);
+                foreach ($cats as $categoryId) {
+                    if ($categoryId > 0 && !isset($categories[$categoryId])) {
+                        continue;
+                    }
+                    foreach ($filters->products((int) $appId, (int) $categoryId, $categories, $defs) as $id => $product) {
+                        if (!$filters->hasValues($def, $product)) {
+                            $ids[$id] = true;
+                        }
+                    }
+                    if ($filters->indexIncomplete || microtime(true) >= $until) {
+                        $incomplete = true;
+                        break 2;
+                    }
+                }
+            }
+        } finally {
+            $this->warmLanguage = null;
+        }
+
+        // an unfinished index leaves products without the values not read yet: no list rather than a wrong one
+        return $known ? ['ids' => $incomplete ? [] : array_keys($ids), 'incomplete' => $incomplete] : null;
     }
 
     /** The stores the plugin works on: those chosen, else every store of Gridbox. */
@@ -1895,6 +1945,41 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
         }
 
         return [$set[0][0], implode(', ', $srcset)];
+    }
+
+    /**
+     * MerTools speeds up every picture of the finished page itself (lighter copies, proportions, lazy loading by the place of
+     * the picture on the page), after this plugin: the description then leaves its pictures to it.
+     */
+    public function merToolsImages(): bool
+    {
+        if (!PluginHelper::isEnabled('system', 'mertools')) {
+            return false;
+        }
+        $params = new Registry(PluginHelper::getPlugin('system', 'mertools')->params ?? '');
+
+        return (bool) (int) $params->get('speed_images', 1);
+    }
+
+    /**
+     * An image of a category description: its own size and a srcset of WebP copies 800 and 1600 px wide
+     * ('' when not made: thumbnails off, image not larger, external, a GIF, no time left in this request).
+     *
+     * @return array{0: int, 1: int, 2: string}
+     */
+    public function contentImage(string $image): array
+    {
+        $file = $this->localImage($image);
+        $info = $file !== null ? @getimagesize($file) : false;
+        if (!$info) {
+            return [0, 0, ''];
+        }
+        // a GIF may be animated: a copy would keep only its first frame
+        if ($info[2] === IMAGETYPE_GIF) {
+            return [(int) $info[0], (int) $info[1], ''];
+        }
+
+        return [(int) $info[0], (int) $info[1], $this->thumbnail($image, ['thumbWidth' => 800] + $this->settings())[1]];
     }
 
     /** Absolute path of an image inside the site, or null (external URL, missing file, outside the site). */

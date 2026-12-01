@@ -18,6 +18,27 @@ $table = function (string $title, string $desc, array $head, array $rows): strin
 
     return $html . '</tr></thead><tbody>' . implode('', $rows) . '</tbody></table></div></section>';
 };
+// the products of a value that found nothing with no value of its filter at all: links to Gridbox's editor
+$missing = function (?array $m) use ($n): string {
+    if ($m === null) {
+        return '–';
+    }
+    if ($m['incomplete']) {
+        return '<span class="small text-muted">' . Text::_('COM_BETTERCATEGORIES_STATS_MISSING_INCOMPLETE') . '</span>';
+    }
+    if (!$m['ids']) {
+        return '0';
+    }
+    $items = '';
+    foreach ($m['titles'] as $id => $title) {
+        $items .= '<li><a href="' . Route::_('index.php?option=com_gridbox&task=gridbox.edit&id=' . (int) $id) . '" target="_blank" rel="noopener">'
+            . $this->escape($title) . '</a></li>';
+    }
+    $more = \count($m['ids']) - \count($m['titles']);
+
+    return '<details><summary>' . Text::plural('COM_BETTERCATEGORIES_STATS_MISSING_N', \count($m['ids'])) . '</summary><ul class="small mb-0 ps-3">' . $items
+        . ($more > 0 ? '<li class="text-muted">' . Text::sprintf('COM_BETTERCATEGORIES_STATS_MISSING_MORE', $n($more)) . '</li>' : '') . '</ul></details>';
+};
 ?>
 <div class="bcc-stats">
     <p class="bcc-page-desc"><?php echo Text::_('COM_BETTERCATEGORIES_STATS_DESC'); ?></p>
@@ -92,12 +113,13 @@ $table = function (string $title, string $desc, array $head, array $rows): strin
 
                 if ($s['emptyValues']) {
                     $rows = [];
-                    foreach ($s['emptyValues'] as $r) {
+                    foreach ($s['emptyValues'] as $i => $r) {
                         $rows[] = '<tr><td>' . $label($r) . '</td><td>' . $label($r, 'value_label') . '</td><td class="text-end"><span class="text-danger fw-bold">'
-                            . $n($r['empty']) . '</span> / ' . $n($r['uses']) . '</td></tr>';
+                            . $n($r['empty']) . '</span> / ' . $n($r['uses']) . '</td><td>' . $missing($this->missing[$i] ?? null) . '</td></tr>';
                     }
-                    echo $table(Text::_('COM_BETTERCATEGORIES_STATS_EMPTY_VALUES'), Text::_('COM_BETTERCATEGORIES_STATS_EMPTY_VALUES_DESC'),
-                        [[Text::_('COM_BETTERCATEGORIES_STATS_COL_FILTER'), false], [Text::_('COM_BETTERCATEGORIES_STATS_COL_VALUE'), false], [Text::_('COM_BETTERCATEGORIES_STATS_COL_EMPTY'), true]], $rows);
+                    echo $table(Text::_('COM_BETTERCATEGORIES_STATS_EMPTY_VALUES'), Text::_('COM_BETTERCATEGORIES_STATS_EMPTY_VALUES_DESC') . ' ' . Text::_('COM_BETTERCATEGORIES_STATS_MISSING_DESC'),
+                        [[Text::_('COM_BETTERCATEGORIES_STATS_COL_FILTER'), false], [Text::_('COM_BETTERCATEGORIES_STATS_COL_VALUE'), false], [Text::_('COM_BETTERCATEGORIES_STATS_COL_EMPTY'), true],
+                        [Text::_('COM_BETTERCATEGORIES_STATS_COL_MISSING'), false]], $rows);
                 }
                 ?>
             </div>

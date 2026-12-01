@@ -365,6 +365,8 @@ Versions 1.0.0 to 1.5.0 were tested on **Joomla 6.1.3 with PHP 8.5.10**, MySQL 8
 
 11. **1.5.1** — the product list set to Gridbox's *Default* (custom) order, as on merserwis.pl: filtered lists in the same order as Gridbox's own (checked with distinct custom positions), with sorting from the menu and pagination; before the fix such a page fell back to the unfiltered list. Both side-column positions place the panel in the column beside the list; on a phone the side panel is moved to the end of the page while open (above any header) and back when closed. The list of subcategories unchanged.
 
+12. **1.11.1 and later** — `node tools/test-front.mjs [site]` (Playwright, as a guest, reads only) before each release: tiles without overlaps or an empty column, hover, the subcategory and filters drawers on a phone, a filter narrowing the list, the page without JavaScript, the folded description, the store menu (`BC_MENU`).
+
 Quick check on your site: open a store category that has subcategories and look for `<nav id="bettercategories-` in the page source.
 
 ---
@@ -408,6 +410,7 @@ Gridbox's store elements (product list, category header) are Gridbox **Pro** fea
 
 The full history of every version is in **[CHANGELOG.md](CHANGELOG.md)**. In short:
 
+* **1.11.1** — Pictures of a category description with lighter WebP copies, their size and lazy loading; the warm-up task of the Scheduler on the Diagnostics page; filter statistics list the products without a value that found nothing.
 * **1.11.0** — Store menu (mega menu) as a kind of the module; statistics of the filters with a page of their own and a section in the e-mail report of Better Search; technical values read by the reader shared with Better Search.
 * **1.10.1** — The *Column by column* layout fills the columns evenly (7 tiles in 6 columns: 2-1-1-1-1-1); before, tiles of different heights bunched up in the last columns and left others empty.
 * **1.10.0** — The same HTML for every device (the screen width chooses; page caches serve everyone the right page), a Scheduler task and a console command that make the image copies and the filters index ahead, the product data of the filters kept for up to 5 minutes, one script file instead of scripts in the page.

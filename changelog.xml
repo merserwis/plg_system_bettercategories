@@ -3,6 +3,28 @@
     <changelog>
         <element>pkg_bettercategories</element>
         <type>package</type>
+        <version>1.11.1</version>
+        <fix>
+            <item>Pictures of a category description treated like the rest of the page</item>
+        </fix>
+        <addition>
+            <item>Diagnostics: the warm-up task</item>
+            <item>Filter statistics: products to complete</item>
+            <item>1.11.0: Store menu (mega menu)</item>
+            <item>1.11.0: Statistics of the filters</item>
+        </addition>
+        <change>
+            <item>Front-end test</item>
+            <item>1.11.0: Technical values read as Better Search reads them</item>
+        </change>
+        <note>
+            <item><![CDATA[<a href="https://github.com/merserwis/plg_system_bettercategories/releases/tag/v1.11.1" target="_blank" rel="noopener noreferrer">The full list of changes of 1.11.1 (GitHub)</a>]]></item>
+            <item><![CDATA[<a href="https://github.com/merserwis/plg_system_bettercategories/releases" target="_blank" rel="noopener noreferrer">All versions and their changes (GitHub releases)</a>]]></item>
+        </note>
+    </changelog>
+    <changelog>
+        <element>pkg_bettercategories</element>
+        <type>package</type>
         <version>1.11.0</version>
         <addition>
             <item>Store menu (mega menu)</item>

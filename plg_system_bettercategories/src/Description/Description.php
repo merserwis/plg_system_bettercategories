@@ -103,8 +103,9 @@ final class Description
         }
         [$title, $text] = $show ? $this->source($appId, $categoryId) : ['', ''];
         [$lead, $rest]  = $this->split($text);
-        $block = $rest !== '' ? $this->render($rest, $categoryId) : '';
-        $intro = $lead !== '' ? $this->renderLead($lead, $categoryId) : '';
+        $block = $rest !== '' ? $this->render($this->images($rest, true), $categoryId) : '';
+        // the lead stands near the top: its pictures are not lazy (one may be the largest element of the page)
+        $intro = $lead !== '' ? $this->renderLead($this->images($lead, false), $categoryId) : '';
         // the data are of the text as shown: without the line or marker of the split
         $head  = $text !== '' ? '<style id="bettercategories-desc-css">' . self::css() . '</style>' . $this->schema($body, $title, $lead . "\n" . $rest) : '';
 
@@ -186,6 +187,53 @@ final class Description
         }
 
         return $depth === 0;
+    }
+
+    /**
+     * The pictures of the description as Gridbox treats those of its pages: lighter WebP copies (srcset), the size of the
+     * picture (no jump of the page when it arrives) and, below the top of the page, loading only when scrolled near.
+     * Gridbox does this in its own onAfterRender, before this plugin inserts the description. What the editor set
+     * (srcset, width/height, loading) is kept. With MerTools speeding up the pictures, lazy loading is left to it.
+     */
+    private function images(string $html, bool $lazy): string
+    {
+        // MerTools decides lazy or at once by the place of the picture on the page, which it knows and this plugin does not
+        $mt = $this->plugin->merToolsImages();
+
+        // a ">" inside a quoted value (alt="A > B") is not the end of the tag
+        return preg_replace_callback('#<img\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>#i', function (array $m) use ($lazy, $mt): string {
+            $tag = $m[0];
+            // the attributes themselves: a word inside a value (alt="width=…") is not one
+            $attrs = [];
+            preg_match_all('#\s([a-zA-Z_:][-\w:.]*)(?:\s*=\s*("[^"]*"|\'[^\']*\'|[^\s"\'>]+))?#', substr($tag, 4), $found, PREG_SET_ORDER);
+            foreach ($found as $a) {
+                $attrs[strtolower($a[1])] ??= trim($a[2] ?? '', '"\'');
+            }
+            $has = fn (string $name): bool => isset($attrs[$name]);
+            $src = trim($attrs['src'] ?? '');
+            if ($src === '' || str_starts_with($src, 'data:')) {
+                return $tag;
+            }
+            [$w, $h, $srcset] = $this->plugin->contentImage(html_entity_decode($src, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            $add = '';
+            if ($w > 0 && !$has('width') && !$has('height')) {
+                $add .= ' width="' . $w . '" height="' . $h . '"';
+            }
+            if ($srcset !== '' && !$has('srcset')) {
+                $shown = (int) ($attrs['width'] ?? 0) > 0 ? min((int) $attrs['width'], 1200) : min($w, 1200);
+                $add  .= ' srcset="' . htmlspecialchars($srcset, ENT_QUOTES, 'UTF-8') . '" sizes="(max-width:' . $shown . 'px) 100vw, ' . $shown . 'px"';
+            }
+            if ($lazy && !$mt && !$has('loading')) {
+                $add .= ' loading="lazy"';
+            }
+            if (!$mt && !$has('decoding')) {
+                $add .= ' decoding="async"';
+            }
+
+            $end = str_ends_with($tag, '/>') ? -2 : -1;
+
+            return rtrim(substr($tag, 0, $end)) . $add . substr($tag, $end);
+        }, $html) ?? $html;
     }
 
     /** Text of HTML: tags off, entities decoded, spaces (also no-break ones) joined. */
@@ -366,6 +414,8 @@ final class Description
             // and lists get even spacing of their own (Gridbox themes set their margins to 0)
             . '.bettercategories-desc--tidy .bettercategories-desc-body :is(p,ul,ol,table,blockquote,figure){margin-top:0;margin-bottom:.8em}'
             . '.bettercategories-desc--tidy .bettercategories-desc-body :is(h1,h2,h3,h4,h5,h6){margin-top:1.1em;margin-bottom:.45em}'
+            // the size written on a picture keeps its place; the width of the page still limits it, in proportion
+            . '.bettercategories-desc-body img{max-width:100%;height:auto}'
             . '.bettercategories-desc-body>:first-child{margin-top:0!important}.bettercategories-desc-body>:last-child{margin-bottom:0!important}'
             . '.bettercategories-desc--fold .bettercategories-desc-body{overflow:hidden;max-height:var(--bcd-limit);transition:max-height .4s ease}'
             . '.bettercategories-desc--fold:not(.is-folded) .bettercategories-desc-body,.bettercategories-desc--fold.is-short .bettercategories-desc-body{max-height:none}'

@@ -294,6 +294,22 @@ final class Stats
     }
 
     /**
+     * Where a value of a filter found nothing in the period (the Filter Statistics page, 1.11.1).
+     *
+     * @return array<int, int[]>  store id => category ids
+     */
+    public static function emptyPlaces(DatabaseInterface $db, string $from, string $to, string $filter, string $value): array
+    {
+        $out = [];
+        foreach ($db->setQuery('SELECT app_id, category_id FROM ' . $db->quoteName(self::TABLE) . ' WHERE day >= ' . $db->quote($from) . ' AND day < ' . $db->quote($to)
+            . ' AND filter = ' . $db->quote($filter) . ' AND value = ' . $db->quote($value) . ' AND no_results > 0 GROUP BY app_id, category_id')->loadRowList() ?: [] as [$app, $cat]) {
+            $out[(int) $app][] = (int) $cat;
+        }
+
+        return $out;
+    }
+
+    /**
      * The section of an e-mail report (Better Search's, through onBetterSearchReport): the same table styles.
      *
      * @param  array  $ui  esc, n, change (callables), th, td, tdr, h2 (style attributes) of the report;

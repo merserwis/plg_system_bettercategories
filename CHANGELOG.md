@@ -2,6 +2,26 @@
 
 All changes of **Better Categories for Gridbox**, newest first. Each version is also published as a [GitHub release](https://github.com/merserwis/plg_system_bettercategories/releases) with its installation package.
 
+## 1.11.1 — 2026-12-01
+
+### 🖼️ Pictures of a category description treated like the rest of the page <!-- fix -->
+
+- **Lighter copies and their size:** the pictures in a category description now get WebP copies 800 and 1600 px wide (`srcset`, made like the copies of the tile images) and their width and height, so the page does not jump when they arrive. Gridbox does this to the pictures of its pages before Better Categories inserts the description, so until now they came at full size (a 6000 × 4000 photo whole) and without a size.
+- **Lazy loading below the top:** the pictures of the description load when the visitor scrolls near them; those of a lead of its own (a split description, near the top) load at once. With MerTools speeding up pictures, MerTools decides — it knows where on the page a picture stands.
+- What the text sets itself (`srcset`, `width`/`height`, `loading`) is kept; pictures of other sites and GIFs (they may be animated) get no copies. A picture is never wider than the description and keeps its proportions.
+
+### 🩺 Diagnostics: the warm-up task <!-- addition -->
+
+- The *Diagnostics* page shows the **warm-up task of Joomla's Scheduler** — its last and next run — and warns when it is missing, off, failed, or has not run for two days (often because nothing starts the Scheduler: the *Lazy Scheduler* is off and no Web Cron calls it). Without the task the first visitor after a save of the settings waits for the filter index and the lighter images.
+
+### 📊 Filter statistics: products to complete <!-- addition -->
+
+- **Values that found no product** now show the **products without that value**: the products of the categories where the choice found nothing that have no value of that filter at all — a parameter missing from the description, a field left empty — with links to Gridbox's editor. For lists, technical parameters and features (price, sale and stock every product has). Up to 10 values and 15 seconds a page; when the index of the descriptions is not finished yet, the page says so.
+
+### 🧪 Front-end test <!-- change -->
+
+- `tools/test-front.mjs` (in the repository, not in the package): a browser test of a store page as a guest — tiles without overlaps and without an empty column, a hover that moves no tile sideways, the subcategory drawer and the filters drawer on a phone, a filter that narrows the list, the page without JavaScript, the folded description and the store menu. Run before each release.
+
 ## 1.11.0 — 2026-11-23
 
 ### 🧭 Store menu (mega menu) <!-- addition -->

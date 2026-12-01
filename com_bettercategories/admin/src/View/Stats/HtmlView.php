@@ -43,6 +43,9 @@ class HtmlView extends BaseHtmlView
 
     protected bool $inReport = false;
 
+    /** @var array<int, array{ids: int[], incomplete: bool, titles: array<int, string>}> per row of emptyValues: the products to complete */
+    protected array $missing = [];
+
     public function display($tpl = null): void
     {
         if (!$this->getCurrentUser()->authorise('core.manage', 'com_plugins')) {
@@ -68,6 +71,8 @@ class HtmlView extends BaseHtmlView
         $this->summary = class_exists(Stats::class) ? Stats::summary($db, $this->from, $this->to, 25)
             : ['views' => 0, 'empty' => 0, 'prevViews' => 0, 'prevEmpty' => 0, 'filters' => [], 'values' => [], 'categories' => [], 'emptyValues' => []];
 
+        $this->missing = $this->missingProducts($db);
+
         try {
             $bs = $db->setQuery($db->createQuery()->select($db->quoteName('params'))->from($db->quoteName('#__extensions'))
                 ->where($db->quoteName('type') . ' = ' . $db->quote('plugin'))->where($db->quoteName('folder') . ' = ' . $db->quote('system'))
@@ -90,6 +95,50 @@ class HtmlView extends BaseHtmlView
     }
 
     /** "▲ +12%", "▼ -5%", "new" or "–": a rise is green when it is good news */
+    /**
+     * For the values that found nothing most often: the products of those categories with no value of the filter at all
+     * (1.11.1). Within 15 seconds, the first 10 rows; read by the plugin, so nothing without it.
+     */
+    private function missingProducts(DatabaseInterface $db): array
+    {
+        $rows = \array_slice($this->summary['emptyValues'], 0, 10, true);
+        if (!$rows || !class_exists(Stats::class) || !method_exists(Stats::class, 'emptyPlaces')) {
+            return [];
+        }
+        try {
+            $plugin = Factory::getApplication()->bootPlugin('bettercategories', 'system');
+        } catch (\Throwable $e) {
+            return [];
+        }
+        if (!\is_object($plugin) || !method_exists($plugin, 'productsWithoutValue')) {
+            return [];
+        }
+        $until = microtime(true) + 15;
+        $out   = [];
+        foreach ($rows as $i => $r) {
+            if (microtime(true) >= $until) {
+                break;
+            }
+            try {
+                $found = $plugin->productsWithoutValue($r['filter'], Stats::emptyPlaces($db, $this->from, $this->to, $r['filter'], $r['value']), $until);
+            } catch (\Throwable $e) {
+                $found = null;
+            }
+            if ($found === null) {
+                continue;
+            }
+            $found['titles'] = [];
+            if ($found['ids']) {
+                $found['titles'] = $db->setQuery($db->createQuery()->select($db->quoteName(['id', 'title']))->from($db->quoteName('#__gridbox_pages'))
+                    ->where($db->quoteName('id') . ' IN (' . implode(',', array_map('intval', $found['ids'])) . ')')
+                    ->order($db->quoteName('title') . ' ASC'), 0, 30)->loadAssocList('id', 'title') ?: [];
+            }
+            $out[$i] = $found;
+        }
+
+        return $out;
+    }
+
     public function change(int $now, int $before, bool $good = true): string
     {
         if ($before <= 0) {

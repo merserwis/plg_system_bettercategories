@@ -492,9 +492,12 @@ final class Filters
         }
         $before   = $this->defs;
         $products = $this->loadProducts($appId, $categoryId, $categories, $defs);
-        try {
-            $cache->store(['p' => $products, 'd' => $this->defs !== $before ? $this->defs : null], $key);
-        } catch (\Throwable $e) {
+        // products whose descriptions were not read in time are not kept as if they had no values
+        if (!$this->indexIncomplete) {
+            try {
+                $cache->store(['p' => $products, 'd' => $this->defs !== $before ? $this->defs : null], $key);
+            } catch (\Throwable $e) {
+            }
         }
 
         return $products;
@@ -888,6 +891,12 @@ final class Filters
         }
 
         return ['ids' => $ids, 'facets' => $facets, 'state' => $state];
+    }
+
+    /** The product has some value for the filter (the Filter Statistics page: products to complete). */
+    public function hasValues(array $def, array $product): bool
+    {
+        return $this->valuesOf($def, $product) !== [];
     }
 
     /** The product's values for a filter: option slugs, or numbers / [lo, hi] ranges for a range filter. */
