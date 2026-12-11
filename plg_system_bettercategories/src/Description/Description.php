@@ -33,8 +33,11 @@ final class Description
     /** The text Gridbox leaves in a description block outside the category header. */
     public const PLACEHOLDER = 'Category Description';
 
-    /** The start tag of Gridbox's description block. */
-    private const SLOT = '#<div\b[^>]*\sclass="(?:[^"]*\s)?intro-category-description(?:\s[^"]*)?"[^>]*>#i';
+    /** The start tag of Gridbox's description block: Gridbox 2 intro-category-description, Gridbox 3 ba-content-description. */
+    private const SLOT = '#<div\b[^>]*\sclass="(?:[^"]*\s)?(intro-category-description|ba-content-description)(?:\s[^"]*)?"[^>]*>#i';
+
+    /** The start tag of the category header element (the same class in Gridbox 2 and 3). */
+    private const INTRO = '#<div\b[^>]*\sclass="(?:[^"]*\s)?ba-item-category-intro[\s"][^>]*>#i';
 
     private BetterCategories $plugin;
 
@@ -93,8 +96,12 @@ final class Description
             if ($end === null) {
                 break;
             }
+            $offset = $end;
+            // Gridbox 3 gives product cards and other elements the same class: only the category header's block counts
+            if ($m[1][0] === 'ba-content-description' && !$this->inCategoryIntro($body, $start, $bodyStart)) {
+                continue;
+            }
             $slots[] = [$start, $start + strlen($m[0][0]), (int) strrpos(substr($body, 0, $end), '<'), $end];
-            $offset  = $end;
         }
 
         $layout = $this->position() === 'layout';
@@ -116,7 +123,7 @@ final class Description
                 continue;
             }
             // the whole block goes, with Gridbox's wrapper around it when that holds nothing else
-            if (preg_match('#<div\s+class="intro-post-info"\s*>\s*$#i', substr($body, max(0, $start - 200), min(200, $start)), $w)
+            if (preg_match('#(?:<div\s+class="intro-post-info"\s*>|<div\s+class="ba-content-info"[^>]*>)\s*$#i', substr($body, max(0, $start - 200), min(200, $start)), $w)
                 && preg_match('#^\s*</div>#i', substr($body, $end, 200), $c)) {
                 $start -= strlen($w[0]);
                 $end   += strlen($c[0]);
@@ -460,6 +467,17 @@ final class Description
             . 'function hash(){try{var h=location.hash.slice(1),e=h&&document.getElementById(decodeURIComponent(h));if(e&&b.contains(e)&&n.classList.contains("is-folded")&&!n.classList.contains("is-short")){open();setTimeout(function(){e.scrollIntoView()},450)}}catch(x){}}'
             . 'hash();window.addEventListener("hashchange",hash);'
             . '})(document.getElementById("' . $id . '"));</script>';
+    }
+
+    /** Whether the block at $start lies inside the category header element (.ba-item-category-intro). */
+    private function inCategoryIntro(string $body, int $start, int $from): bool
+    {
+        if (!preg_match_all(self::INTRO, substr($body, 0, $start), $all, PREG_OFFSET_CAPTURE, $from)) {
+            return false;
+        }
+        $end = $this->elementEnd($body, (int) end($all[0])[1]);
+
+        return $end !== null && $end > $start;
     }
 
     /**

@@ -229,6 +229,14 @@
         a.parentNode.classList.add('collapse-categories-list');
       }
     });
+    // Gridbox 3: the arrow is a button of its own, opened and closed by Gridbox's script; a click anywhere on the row presses it
+    each(document, '.ba-categories-collapsible .ba-content-category-item > a', function (a) {
+      var b = a.nextElementSibling;
+      if (b && b.classList.contains('ba-category-btn') && once(a, 'Row')) {
+        a.removeAttribute('href');
+        a.parentNode.addEventListener('click', function (e) { if (!b.contains(e.target)) { b.click(); } });
+      }
+    });
   }
 
   function init(root) {

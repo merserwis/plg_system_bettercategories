@@ -367,6 +367,8 @@ Versions 1.0.0 to 1.5.0 were tested on **Joomla 6.1.3 with PHP 8.5.10**, MySQL 8
 
 12. **1.11.1 and later** — `node tools/test-front.mjs [site]` (Playwright, as a guest, reads only) before each release: tiles without overlaps or an empty column, hover, the subcategory and filters drawers on a phone, a filter narrowing the list, the page without JavaScript, the folded description, the store menu (`BC_MENU`).
 
+13. **2.0.0** — on Gridbox 3.0.0 (the same store moved from 2.20.3.1) and Gridbox 2.20.5: `tools/test-front.mjs` (all checks pass on both, with a folding *Categories* element), `tools/test-markup.php` (markup of both versions), `tools/gridbox_check.py` (Gridbox 3: the last of two sales, Gridbox 2: the first, both as Gridbox's own live search shows them; a second currency). Filtered lists with sorting, pages, *Load More* and *show all*; the description in the category header and after the products; no new PHP warnings.
+
 Quick check on your site: open a store category that has subcategories and look for `<nav id="bettercategories-` in the page source.
 
 ---
@@ -400,7 +402,7 @@ The plugin always uses its settings as saved in the database, even when the site
 |---|---|
 | Joomla | 6.x (tested on 6.1.3) |
 | PHP | 8.2 – 8.5 |
-| Balbooa Gridbox | Store (*Products*) app; tested with 2.20.3.1 |
+| Balbooa Gridbox | 2 or 3, Store (*Products*) app; tested with 2.20.3.1, 2.20.5 and 3.0.0 |
 
 Gridbox's store elements (product list, category header) are Gridbox **Pro** features and need an activated Gridbox licence; the subcategory list is placed relative to them.
 
@@ -410,6 +412,7 @@ Gridbox's store elements (product list, category header) are Gridbox **Pro** fea
 
 The full history of every version is in **[CHANGELOG.md](CHANGELOG.md)**. In short:
 
+* **2.0.0** — Gridbox 3 support (with Gridbox 2 unchanged): tiles, filters with Gridbox 3's product list, description, aligned cards, prices and currencies as Gridbox 3 counts them, rows of the *Categories* element.
 * **1.11.1** — Pictures of a category description with lighter WebP copies, their size and lazy loading; the warm-up task of the Scheduler on the Diagnostics page; filter statistics list the products without a value that found nothing.
 * **1.11.0** — Store menu (mega menu) as a kind of the module; statistics of the filters with a page of their own and a section in the e-mail report of Better Search; technical values read by the reader shared with Better Search.
 * **1.10.1** — The *Column by column* layout fills the columns evenly (7 tiles in 6 columns: 2-1-1-1-1-1); before, tiles of different heights bunched up in the last columns and left others empty.

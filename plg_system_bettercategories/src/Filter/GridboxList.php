@@ -6,7 +6,8 @@
  *
  * The Gridbox product list (element "blog posts" of a store category page) rendered again for the
  * products a filter lets through, with Gridbox's own helpers and templates: the same cards, sorting,
- * page size and pagination type as the element, only the product set is smaller.
+ * page size and pagination type as the element, only the product set is smaller. Gridbox 2: the
+ * helpers of GridboxHelper and its layout files; Gridbox 3: its CategoryList plugin (2.0.0).
  */
 
 namespace Merserwis\Plugin\System\BetterCategories\Filter;
@@ -20,15 +21,42 @@ final class GridboxList
 {
     private const HELPER = '\\Balbooa\\Component\\Gridbox\\Site\\Helper\\GridboxHelper';
 
+    /** Gridbox 3: the renderer of the product list element and its pagination. */
+    private const LIST3       = '\\Balbooa\\Component\\Gridbox\\Site\\Helper\\Html\\Plugins\\CategoryList';
+    private const PAGINATION3 = '\\Balbooa\\Component\\Gridbox\\Site\\Helper\\Html\\Plugins\\CategoryList\\PaginationHelper';
+
+    /**
+     * The opening tag of the product list element: class of Gridbox 2 (ba-item-blog-posts) or of
+     * Gridbox 3 (ba-item-category-list). Gridbox 3 converts the markup of pages saved in Gridbox 2 at
+     * every render, so a page holds the class of the Gridbox installed.
+     */
+    public const LIST_TAG = '#<div\b[^>]*\sclass="(?:[^"]*\s)?ba-item-(?:blog-posts|category-list)[\s"][^>]*>#i';
+
     /** Orders an element may be set to in Gridbox (anything else from the address is not used). */
     private const ORDERS = ['created', 'hits', 'title', 'order_list', 'random', 'id', 'price-low-high', 'price-high-low',
         'newest', 'popular', 'highest-rated', 'most-reviewed', 'event-date'];
 
     public static function available(): bool
     {
+        return self::gridbox2() || self::gridbox3();
+    }
+
+    /** The list can be rendered with Gridbox 2's helpers (checked by what exists, not by a version number). */
+    private static function gridbox2(): bool
+    {
         $helper = self::HELPER;
 
         return class_exists($helper) && method_exists($helper, 'getBlogPostsQuery') && method_exists($helper, 'getRecentPostsHTML');
+    }
+
+    /** The list can be rendered with Gridbox 3's CategoryList plugin. */
+    private static function gridbox3(): bool
+    {
+        $list = self::LIST3;
+
+        return class_exists($list) && class_exists(self::PAGINATION3) && method_exists($list, 'getBlogPostsQuery')
+            && method_exists($list, 'getSortingList') && method_exists($list, 'setSettings') && method_exists($list, 'buildContentList')
+            && method_exists($list, 'boot');
     }
 
     /**
@@ -92,8 +120,10 @@ final class GridboxList
         }
         if ($item) {
             $item  = clone $item;
-            $shown = preg_match_all('/<div\b[^>]*\sclass="ba-blog-post[\s"]/i', $elementHtml);
-            if ($shown > 0 && str_contains($elementHtml, 'ba-blog-posts-pagination')) {
+            // the cards shown (Gridbox 2 / 3), when the list has more pages
+            $shown = preg_match_all('/<div\b[^>]*\sclass="(?:ba-blog-post|ba-content-wrapper)[\s"]/i', $elementHtml);
+            if ($shown > 0 && (str_contains($elementHtml, 'ba-blog-posts-pagination')
+                || preg_match('#\sclass="(?:[^"]*\s)?ba-content-pagination(?:\s[^"]*)?"[^>]*>\s*<#i', $elementHtml))) {
                 $item->limit = $shown;
             }
 
@@ -121,6 +151,9 @@ final class GridboxList
      */
     public static function render(int $appId, int $categoryId, object $item, array $ids, string $filter, int $all = 0): array
     {
+        if (!self::gridbox2()) {
+            return self::render3($appId, $categoryId, $item, $ids, $filter, $all);
+        }
         $helper = self::HELPER;
         $app    = Factory::getApplication();
         $input  = $app->getInput();
@@ -161,27 +194,10 @@ final class GridboxList
             $rows  = $start + $limit;
             $start = 0;
         }
-        $orderBy = $order;
-        if (isset($sortList[$orderBy]) || in_array($orderBy, ['event-date', 'title ASC', 'title DESC'], true)) {
-            $dir = '';
-        } elseif ($orderBy === 'order_list') {
-            $dir = ' ASC';
-            if ($categoryId === 0) {
-                $orderBy = 'root_order_list';
-            }
-        } else {
-            $dir = ' DESC';
-        }
-        if ($orderBy === 'random') {
-            $orderBy = 'RAND()';
-        } elseif (!isset($sortList[$orderBy]) && $orderBy !== 'event-date') {
-            $orderBy = 'p.' . $orderBy;
-        }
-
         $query = $db->createQuery()
             ->select('DISTINCT p.id, p.title, p.intro_text, p.created, p.hits, p.intro_image, p.page_category,
                 p.app_id, p.meta_title, c.title as category, a.title as blog, a.type');
-        $query = $helper::getBlogPostsQuery($query, $appId, $categoryId, $orderBy . $dir);
+        $query = $helper::getBlogPostsQuery($query, $appId, $categoryId, self::orderBy($order, $categoryId, $sortList));
         $query->where('p.id IN (' . $idList . ')');
         $pages = $db->setQuery($query, $start, $rows)->loadObjectList() ?: [];
 
@@ -216,6 +232,96 @@ final class GridboxList
     }
 
     /** Gridbox's pagination (GridboxHelper::getBlogPagination) for a given number of products. */
+    /**
+     * Gridbox 3 (CategoryList::apply / getItems): the same query, cards and pagination as its element,
+     * for the given products only.
+     */
+    private static function render3(int $appId, int $categoryId, object $item, array $ids, string $filter, int $all): array
+    {
+        $list = self::LIST3;
+        if (!is_object($item->desktop ?? null)) {
+            // Gridbox 3 renders the cards from these settings; without them the page stays as Gridbox made it
+            throw new \RuntimeException('Filters: settings of the product list element have no "desktop" part (app ' . $appId . ')');
+        }
+        $input = Factory::getApplication()->getInput();
+        $db    = Factory::getContainer()->get(DatabaseInterface::class);
+
+        $page       = max(1, $input->getInt('page', 1));
+        $max        = (int) ($item->maximum ?? 50);
+        $limit      = max(1, (int) ($item->limit ?? 12));
+        $pagination = preg_replace('/[^a-z-]/', '', (string) ($item->pagination ?? ''));
+        $default    = (string) ($item->order ?? 'created');
+        $default    = in_array($default, self::ORDERS, true) ? $default : 'created';
+        $sortList   = $list::getSortingList();
+        $chosen     = (string) $input->getString('sort-by', '');
+        $order      = isset($sortList[$chosen]) ? $chosen : $default;
+        $idList     = implode(',', array_map('intval', $ids));
+
+        if (!$ids || ($all <= 0 && $page > max(1, (int) ceil(\count($ids) / $limit)))) {
+            return ['posts' => '', 'pagination' => '', 'count' => \count($ids)];
+        }
+        $start = ($page - 1) * $limit;
+        $rows  = $limit;
+        if ($all > 0) {
+            $start = 0;
+            $rows  = $all;
+        } elseif ($pagination !== '') {
+            $rows  = $start + $limit;
+            $start = 0;
+        }
+
+        $query = $list::getBlogPostsQuery($appId, $categoryId, self::orderBy($order, $categoryId, $sortList))
+            ->select('DISTINCT p.id, p.title, p.intro_text, p.created, p.hits, p.intro_image, p.page_category,
+                p.app_id, p.meta_title, c.title as category, a.title as blog, a.type')
+            ->where('p.id IN (' . $idList . ')');
+        $pages = $db->setQuery($query, $start, $rows)->loadObjectList() ?: [];
+
+        $count = $list::getBlogPostsQuery($appId, $categoryId)->select('COUNT(DISTINCT(p.id))')->where('p.id IN (' . $idList . ')');
+        $total = (int) $db->setQuery($count)->loadResult();
+
+        // a no-op when Gridbox already rendered its list in this request; else "not the editor"
+        $list::boot('blog');
+        // shortcut: the element settings stay set to this list afterwards (Gridbox keeps them in a protected static), as after its own last list
+        $list::setSettings($item);
+        $posts = $list::buildContentList($pages, $max);
+
+        $html = '';
+        if ($all <= 0) {
+            $helper = self::HELPER;
+            $url    = $helper::getGridboxCategoryLinks($categoryId, $appId) . ($filter !== '' ? '&' . $filter : '');
+            if (isset($sortList[$chosen])) {
+                $url .= '&sort-by=' . $order;
+            }
+            $paging = self::PAGINATION3;
+            $html   = (new $paging($url, $list::getBlogPostsQuery($appId, $categoryId)->where('p.id IN (' . $idList . ')'), $page - 1, $limit, $pagination))->build();
+        }
+
+        return ['posts' => $posts, 'pagination' => $html, 'count' => $total];
+    }
+
+    /** The ORDER BY of a sorting choice, as Gridbox builds it (2: GridboxHelper::getBlogPosts, 3: CategoryList::getItems). */
+    private static function orderBy(string $order, int $categoryId, array $sortList): string
+    {
+        $orderBy = $order;
+        if (isset($sortList[$orderBy]) || in_array($orderBy, ['event-date', 'title ASC', 'title DESC'], true)) {
+            $dir = '';
+        } elseif ($orderBy === 'order_list') {
+            $dir = ' ASC';
+            if ($categoryId === 0) {
+                $orderBy = 'root_order_list';
+            }
+        } else {
+            $dir = ' DESC';
+        }
+        if ($orderBy === 'random') {
+            $orderBy = 'RAND()';
+        } elseif (!isset($sortList[$orderBy]) && $orderBy !== 'event-date') {
+            $orderBy = 'p.' . $orderBy;
+        }
+
+        return $orderBy . $dir;
+    }
+
     private static function pagination(string $url, int $active, int $limit, int $count, string $type): string
     {
         if ($count === 0) {

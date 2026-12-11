@@ -45,7 +45,7 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
     private const RATIOS     = ['1-1' => '1 / 1', '4-3' => '4 / 3', '3-2' => '3 / 2', '16-9' => '16 / 9', '3-4' => '3 / 4'];
     private const HOVERS     = ['none', 'zoom', 'zoom_out', 'lift', 'shine', 'grayscale', 'tint_reveal', 'tint_show', 'tilt', 'ring'];
     private const DIRECTIONS = ['rows', 'columns', 'scroll', 'inline'];
-    private const VERSION    = '1.11.1';
+    private const VERSION    = '2.0.0';
 
     /** Version of the administrator scripts and styles (cache busting together with the file time). */
     public const ASSET_VERSION = self::VERSION;
@@ -108,6 +108,9 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
 
     /** @var object|null|false store currency (false = not read yet) */
     private $currency = false;
+
+    /** @var bool|null Gridbox 3 or later (null = not read yet), see gridbox3() */
+    private $gridbox3 = null;
 
     /** @var array|null active store sales of this request */
     private ?array $sales = null;
@@ -376,17 +379,22 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
      * Gridbox's Categories element (setting, off by default): a category with subcategories opens and
      * closes them with a click on its whole row instead of opening its page; the row is highlighted
      * on hover. Its link is taken off and the row gets the class Gridbox's own script opens and closes
-     * on (collapse-categories-list). Taken over from MerTools 1.3 (which had it from the Omnibus plugin).
+     * on (collapse-categories-list; Gridbox 3: a click on the row presses its arrow button). Taken over
+     * from MerTools 1.3 (which had it from the Omnibus plugin).
      */
     private function categoryRows($app): void
     {
         $body = $app->getBody();
         $end  = strripos($body, '</body>');
-        if ($end === false || !str_contains($body, 'ba-app-sub-category') || str_contains($body, 'id="bettercategories-rows"')) {
+        if ($end === false || (!str_contains($body, 'ba-app-sub-category') && !str_contains($body, 'ba-content-category-item'))
+            || str_contains($body, 'id="bettercategories-rows"')) {
             return;
         }
         // the rows themselves are changed by site.js (only in a Categories element set to fold)
-        $html = '<style id="bettercategories-rows">.ba-app-sub-category.collapse-categories-list:hover i,.ba-app-sub-category.collapse-categories-list:hover a{color:var(--accent,var(--primary))!important}.ba-app-sub-category.collapse-categories-list{cursor:pointer}</style>';
+        $html = '<style id="bettercategories-rows">.ba-app-sub-category.collapse-categories-list:hover i,.ba-app-sub-category.collapse-categories-list:hover a{color:var(--accent,var(--primary))!important}.ba-app-sub-category.collapse-categories-list{cursor:pointer}'
+            // Gridbox 3: the rows of a folding Categories element with a button of their own
+            . '.ba-categories-collapsible .ba-content-category-item:has(>.ba-category-btn):hover>:is(a,.ba-category-btn){color:var(--accent,var(--primary))!important}'
+            . '.ba-categories-collapsible .ba-content-category-item:has(>.ba-category-btn){cursor:pointer}</style>';
         $app->setBody(substr($body, 0, $end) . $html . substr($body, $end));
     }
 
@@ -395,7 +403,7 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
      * a product list goes right under the one above it, so a shorter title or description moves the
      * whole column up and the rows do not line up. Here the cards of a row start together, are as
      * tall as the tallest one, and the price with the buttons sits at the bottom of each card — the
-     * same in every row. Applies to the product list (.ba-item-blog-posts) of the store pages of the
+     * same in every row. Applies to the product list (.ba-item-blog-posts, Gridbox 3 .ba-item-category-list) of the store pages of the
      * apps this plugin works on, also on the next pages of a list; Gridbox's files are not changed.
      */
     private function alignProductCards($app, $input): void
@@ -409,14 +417,24 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
         }
         $body = $app->getBody();
         $head = stripos($body, '</head>');
-        if ($head === false || stripos($body, 'ba-item-blog-posts') === false || str_contains($body, 'id="bettercategories-cards"')) {
+        if ($head === false || !preg_match(GridboxList::LIST_TAG, $body) || str_contains($body, 'id="bettercategories-cards"')) {
             return;
         }
         $app->setBody(substr($body, 0, $head) . '<style id="bettercategories-cards">' . self::CARDS_CSS . '</style>' . substr($body, $head));
     }
 
+    /** The product list hidden under the subcategories (Gridbox 2 / Gridbox 3 class). */
+    private const HIDE_LIST_CSS = '.ba-item-blog-posts,.ba-item-category-list{display:none!important}';
+
     /** see alignProductCards(): Masonry rows made even, the description takes the free space so the price ends at the bottom */
-    private const CARDS_CSS = '.ba-item-blog-posts .ba-blog-posts-wrapper.ba-masonry-layout{grid-auto-rows:auto!important;align-items:stretch!important}.ba-item-blog-posts .ba-blog-posts-wrapper.ba-masonry-layout>.ba-blog-post,.ba-item-blog-posts .ba-blog-posts-wrapper.ba-grid-layout>.ba-blog-post{grid-row-end:auto!important;display:flex!important;flex-direction:column;height:auto!important}.ba-item-blog-posts .ba-blog-posts-wrapper>.ba-blog-post>.ba-blog-post-content{flex:1 1 auto;display:flex;flex-direction:column}.ba-item-blog-posts .ba-blog-posts-wrapper>.ba-blog-post>.ba-blog-post-content>.ba-blog-post-intro-wrapper{flex-grow:1}.ba-item-blog-posts .ba-blog-posts-wrapper>.ba-blog-post>.ba-blog-post-content:not(:has(>.ba-blog-post-intro-wrapper))>.ba-blog-post-add-to-cart-wrapper{margin-top:auto!important}';
+    private const CARDS_CSS = '.ba-item-blog-posts .ba-blog-posts-wrapper.ba-masonry-layout{grid-auto-rows:auto!important;align-items:stretch!important}.ba-item-blog-posts .ba-blog-posts-wrapper.ba-masonry-layout>.ba-blog-post,.ba-item-blog-posts .ba-blog-posts-wrapper.ba-grid-layout>.ba-blog-post{grid-row-end:auto!important;display:flex!important;flex-direction:column;height:auto!important}.ba-item-blog-posts .ba-blog-posts-wrapper>.ba-blog-post>.ba-blog-post-content{flex:1 1 auto;display:flex;flex-direction:column}.ba-item-blog-posts .ba-blog-posts-wrapper>.ba-blog-post>.ba-blog-post-content>.ba-blog-post-intro-wrapper{flex-grow:1}.ba-item-blog-posts .ba-blog-posts-wrapper>.ba-blog-post>.ba-blog-post-content:not(:has(>.ba-blog-post-intro-wrapper))>.ba-blog-post-add-to-cart-wrapper{margin-top:auto!important}'
+        // Gridbox 3 (the same Masonry of row spans; the caption is already a column): the description takes the free
+        // space, else the first of price, options and buttons goes to the bottom
+        . '.ba-item-category-list .ba-content-list.ba-layout-masonry{grid-auto-rows:auto!important;align-items:stretch!important}'
+        . '.ba-item-category-list .ba-content-list:is(.ba-layout-masonry,.ba-layout-grid)>.ba-content-wrapper{grid-row-end:auto!important;display:flex!important;flex-direction:column;height:auto!important}'
+        . '.ba-item-category-list .ba-content-list>.ba-content-wrapper>.ba-content-caption{flex:1 1 auto}'
+        . '.ba-item-category-list .ba-content-list>.ba-content-wrapper>.ba-content-caption>.ba-content-description{flex-grow:1}'
+        . '.ba-item-category-list .ba-content-list>.ba-content-wrapper>.ba-content-caption:not(:has(>.ba-content-description))>:is(.ba-content-price-wrapper,.ba-content-options-wrapper,.ba-content-btn):not(:is(.ba-content-price-wrapper,.ba-content-options-wrapper,.ba-content-btn)~*){margin-top:auto!important}';
 
     /**
      * Product filters (setting, off by default): the panel, the bar above the products and Gridbox's
@@ -899,7 +917,7 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
 
     /**
      * Offset in the page where the block goes, or null when the anchor element is missing.
-     * Anchors are Gridbox elements: the product list (.ba-item-blog-posts), the category header
+     * Anchors are Gridbox elements: the product list (.ba-item-blog-posts, Gridbox 3 .ba-item-category-list), the category header
      * (.ba-item-category-intro), the page content wrapper, or any element by its id (item-…).
      */
     private function findInsertPosition(string $body, string $position, string $itemId): ?int
@@ -939,7 +957,7 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
                 break;
 
             case 'after_products':
-                $start = $this->findElementStart($body, '#<div\b[^>]*\sclass="(?:[^"]*\s)?ba-item-blog-posts[\s"]#i', $bodyStart);
+                $start = $this->findElementStart($body, GridboxList::LIST_TAG, $bodyStart);
                 $end   = $start === null ? null : $this->findElementEnd($body, $start);
                 if ($end !== null) {
                     return $end;
@@ -954,7 +972,7 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
             return $mark;
         }
 
-        return $this->findElementStart($body, '#<div\b[^>]*\sclass="(?:[^"]*\s)?ba-item-blog-posts[\s"]#i', $bodyStart);
+        return $this->findElementStart($body, GridboxList::LIST_TAG, $bodyStart);
     }
 
     private function findElementStart(string $body, string $pattern, int $offset): ?int
@@ -2448,11 +2466,15 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
                 default    => false,
             };
             if ($applies) {
-                return $price - ($sale->unit === '%' ? $price * ((float) $sale->discount / 100) : (float) $sale->discount);
+                $result = $price - ($sale->unit === '%' ? $price * ((float) $sale->discount / 100) : (float) $sale->discount);
+                // Gridbox 2 takes the first applicable sale (lowest id), Gridbox 3 the last one (DiscountCalculator::calculate)
+                if (!$this->gridbox3()) {
+                    return $result;
+                }
             }
         }
 
-        return $price;
+        return $result ?? $price;
     }
 
     /** Now in the site's time zone: Gridbox stores and compares publishing dates in it (DateHelper::make()). */
@@ -2627,23 +2649,39 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
         }
         $this->currency = null;
 
-        try {
-            $db    = $this->db();
-            $query = $db->createQuery()
-                ->select($db->quoteName('key'))
-                ->from($db->quoteName('#__gridbox_api'))
-                ->where($db->quoteName('service') . ' = ' . $db->quote('store'));
-            $store = json_decode((string) $db->setQuery($query)->loadResult());
-        } catch (\Throwable $e) {
-            return null;
+        // Gridbox 3 keeps the currencies in a table of their own (the list of the store settings only fed its
+        // one-time migration); before that migration, and in Gridbox 2, the store settings
+        $list = [];
+        $auto = false;
+        if ($this->gridbox3()) {
+            try {
+                $db   = $this->db();
+                $list = $db->setQuery($db->createQuery()
+                    ->select('*')
+                    ->from($db->quoteName('#__gridbox_store_currencies'))
+                    ->where('published = 1')
+                    ->order('id ASC'))->loadObjectList() ?: [];
+                $auto = !empty(json_decode((string) $this->apiKey('currency_settings'))->auto);
+            } catch (\Throwable $e) {
+                $list = [];
+            }
         }
-        if (!is_object($store)) {
-            return null;
+        $store = null;
+        if (!$list) {
+            try {
+                $store = json_decode((string) $this->apiKey('store'));
+            } catch (\Throwable $e) {
+                return null;
+            }
+            if (!is_object($store)) {
+                return null;
+            }
+            $list = is_object($store->currencies ?? null) ? array_values(array_filter((array) ($store->currencies->list ?? []), 'is_object')) : [];
+            $auto = !empty($store->currencies->auto);
         }
 
-        // the same choice as Gridbox (StoreHelper::setCurrency): the default currency, the first one of
-        // the page language (only with Associations on), the first one matching the switcher cookie
-        $list     = is_object($store->currencies ?? null) ? array_values(array_filter((array) ($store->currencies->list ?? []), 'is_object')) : [];
+        // the same choice as Gridbox (StoreHelper::setCurrency, Gridbox 3 Currencies::get): the default currency, the
+        // first one of the page language (only with Associations on), the first one matching the switcher cookie
         $default  = null;
         foreach ($list as $item) {
             if (!empty($item->default)) {
@@ -2673,14 +2711,14 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
 
         $this->currency = $currency ?? (is_object($store->currency ?? null) ? $store->currency : null);
 
-        // with automatic exchange rates Gridbox replaces the rate of every non-default currency with the fetched one
-        if ($this->currency && $this->currency !== $default && !empty($store->currencies->auto) && isset($this->currency->code)) {
+        // with automatic exchange rates Gridbox replaces the rate of every non-default currency with the
+        // fetched one (Gridbox 3 only while the exchange rates service has a key)
+        if ($this->currency && $this->currency !== $default && $auto && isset($this->currency->code)) {
             try {
-                $query = $db->createQuery()
-                    ->select($db->quoteName('key'))
-                    ->from($db->quoteName('#__gridbox_api'))
-                    ->where($db->quoteName('service') . ' = ' . $db->quote('exchangerates_data'));
-                $rates = json_decode((string) $db->setQuery($query)->loadResult());
+                if ($this->gridbox3() && trim((string) $this->apiKey('exchangerates', true)) === '') {
+                    return $this->currency;
+                }
+                $rates = json_decode((string) $this->apiKey('exchangerates_data'));
                 $rate  = $rates->rates->{$this->currency->code} ?? null;
                 if (is_numeric($rate) && (float) $rate > 0) {
                     $this->currency       = clone $this->currency;
@@ -2691,6 +2729,44 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
         }
 
         return $this->currency;
+    }
+
+    /** Settings of a Gridbox service (#__gridbox_api); $published: only a published one (the column is new in Gridbox 3). */
+    private function apiKey(string $service, bool $published = false): ?string
+    {
+        $db    = $this->db();
+        $query = $db->createQuery()
+            ->select($db->quoteName('key'))
+            ->from($db->quoteName('#__gridbox_api'))
+            ->where($db->quoteName('service') . ' = ' . $db->quote($service));
+        if ($published) {
+            $query->where('published = 1');
+        }
+
+        return $db->setQuery($query)->loadResult();
+    }
+
+    /**
+     * Gridbox 3 or later, by the version Joomla keeps for the component: its rules for sales and currencies
+     * differ from Gridbox 2's and cannot be seen in the page. Unknown = Gridbox 2's rules, as before.
+     */
+    public function gridbox3(): bool
+    {
+        if ($this->gridbox3 === null) {
+            try {
+                $db       = $this->db();
+                $manifest = json_decode((string) $db->setQuery($db->createQuery()
+                    ->select($db->quoteName('manifest_cache'))
+                    ->from($db->quoteName('#__extensions'))
+                    ->where($db->quoteName('element') . ' = ' . $db->quote('com_gridbox'))
+                    ->where($db->quoteName('type') . ' = ' . $db->quote('component')))->loadResult());
+                $this->gridbox3 = version_compare((string) ($manifest->version ?? '0'), '3', '>=');
+            } catch (\Throwable $e) {
+                $this->gridbox3 = false;
+            }
+        }
+
+        return $this->gridbox3;
     }
 
     /** A price in the store's format: rate, decimals, separators and symbol position as Gridbox shows them. */
@@ -3185,12 +3261,12 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
     {
         if ($this->preview || Page::hasFilters($input) || $input->getInt('bc-all', 0) === 1
             || str_contains($body, 'id="bettercategories-products-schema"')
-            || str_contains($body, '.ba-item-blog-posts{display:none!important}')) {
+            || str_contains($body, self::HIDE_LIST_CSS)) {
             return $body;
         }
         $bodyStart = stripos($body, '<body');
         if ($bodyStart === false || $this->noindex(substr($body, 0, $bodyStart))
-            || !preg_match('#<div\b[^>]*\sclass="(?:[^"]*\s)?ba-item-blog-posts[\s"][^>]*>#i', $body, $m, PREG_OFFSET_CAPTURE, $bodyStart)) {
+            || !preg_match(GridboxList::LIST_TAG, $body, $m, PREG_OFFSET_CAPTURE, $bodyStart)) {
             return $body;
         }
         $start = $m[0][1];
@@ -3199,7 +3275,7 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
             return $body;
         }
         $element = substr($body, $start, $end - $start);
-        if (!preg_match_all('#\sclass="(?:[^"]*\s)?ba-blog-post-title(?:\s[^"]*)?"[^>]*>\s*<a\b[^>]*?\shref="([^"]*)"[^>]*>(.*?)</a>#is', $element, $links, PREG_SET_ORDER)) {
+        if (!preg_match_all('#\sclass="(?:[^"]*\s)?(?:ba-blog-post-title|ba-content-title)(?:\s[^"]*)?"[^>]*>\s*<a\b[^>]*?\shref="([^"]*)"[^>]*>(.*?)</a>#is', $element, $links, PREG_SET_ORDER)) {
             return $body;
         }
 
@@ -3726,7 +3802,7 @@ final class BetterCategories extends CMSPlugin implements SubscriberInterface
 
         if ($p['hideProducts'] && !$this->preview) {
             // Parent categories list subcategories only; products appear on the last level.
-            $rows[] = '.ba-item-blog-posts{display:none!important}';
+            $rows[] = self::HIDE_LIST_CSS;
             if ($p['hideFilters']) {
                 $rows[] = '.ba-item-fields-filter{display:none!important}';
             }

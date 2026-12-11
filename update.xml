@@ -2,6 +2,27 @@
 <updates>
     <update>
         <name>Better Categories for Gridbox</name>
+        <description>Better Categories for Gridbox 2.0.0: works with Gridbox 3 as with Gridbox 2 (tiles, filters, category description, aligned product cards, structured data); a filtered list made by Gridbox 3's own product list, with its sorting and pagination; prices as Gridbox 3 counts them (the last of overlapping sales, its own list of currencies); a click on a row of Gridbox 3's folding Categories element opens it. All changes: https://github.com/merserwis/plg_system_bettercategories/blob/main/CHANGELOG.md</description>
+        <element>pkg_bettercategories</element>
+        <type>package</type>
+        <client>site</client>
+        <version>2.0.0</version>
+        <changelogurl>https://raw.githubusercontent.com/merserwis/plg_system_bettercategories/main/changelog.xml</changelogurl>
+        <infourl title="Better Categories for Gridbox">https://github.com/merserwis/plg_system_bettercategories</infourl>
+        <downloads>
+            <downloadurl type="full" format="zip">https://github.com/merserwis/plg_system_bettercategories/releases/download/v2.0.0/pkg_bettercategories-2.0.0.zip</downloadurl>
+        </downloads>
+        <sha256>721c2c0623d53b7a6315d50d6f604ffce4003075b7239bcca41fefa7509afdbe</sha256>
+        <tags>
+            <tag>stable</tag>
+        </tags>
+        <maintainer>Merserwis</maintainer>
+        <maintainerurl>https://github.com/merserwis/</maintainerurl>
+        <targetplatform name="joomla" version="6\..*"/>
+        <php_minimum>8.2</php_minimum>
+    </update>
+    <update>
+        <name>Better Categories for Gridbox</name>
         <description>Better Categories for Gridbox 1.11.1: pictures of a category description get lighter WebP copies, their size and lazy loading (as Gridbox gives the pictures of its pages); the Diagnostics page shows the warm-up task of Joomla's Scheduler; the filter statistics list the products without a value that found nothing, to complete them. All changes: https://github.com/merserwis/plg_system_bettercategories/blob/main/CHANGELOG.md</description>
         <element>pkg_bettercategories</element>
         <type>package</type>

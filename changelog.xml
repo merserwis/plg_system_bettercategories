@@ -3,6 +3,24 @@
     <changelog>
         <element>pkg_bettercategories</element>
         <type>package</type>
+        <version>2.0.0</version>
+        <addition>
+            <item>Works with Gridbox 3 as with Gridbox 2</item>
+            <item>Filtered list rendered by Gridbox 3</item>
+            <item>Prices as Gridbox 3 counts them</item>
+            <item>Rows of the Categories element</item>
+        </addition>
+        <change>
+            <item>Tests</item>
+        </change>
+        <note>
+            <item><![CDATA[<a href="https://github.com/merserwis/plg_system_bettercategories/releases/tag/v2.0.0" target="_blank" rel="noopener noreferrer">The full list of changes of 2.0.0 (GitHub)</a>]]></item>
+            <item><![CDATA[<a href="https://github.com/merserwis/plg_system_bettercategories/releases" target="_blank" rel="noopener noreferrer">All versions and their changes (GitHub releases)</a>]]></item>
+        </note>
+    </changelog>
+    <changelog>
+        <element>pkg_bettercategories</element>
+        <type>package</type>
         <version>1.11.1</version>
         <fix>
             <item>Pictures of a category description treated like the rest of the page</item>

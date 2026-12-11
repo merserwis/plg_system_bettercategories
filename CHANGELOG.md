@@ -2,6 +2,19 @@
 
 All changes of **Better Categories for Gridbox**, newest first. Each version is also published as a [GitHub release](https://github.com/merserwis/plg_system_bettercategories/releases) with its installation package.
 
+## 2.0.0 — 2026-12-11
+
+### 🧱 New
+
+- **Works with Gridbox 3 as with Gridbox 2:** the subcategory tiles, the filters, the category description, the aligned product cards, the list of products in structured data and the rows of the *Categories* element. Gridbox 3 changes the classes of its elements when it shows a page (`ba-item-category-list`, `ba-content-list`, `ba-content-wrapper`…, also on pages saved with Gridbox 2), so Better Categories looks for the classes of both versions; nothing has to be saved again.
+- **Filtered list rendered by Gridbox 3:** with Gridbox 3 a filtered list, its sorting and its pagination (pages, *Load More*) are made by Gridbox 3's own product list, so the cards look as without a filter.
+- **Prices as Gridbox 3 counts them:** with overlapping store sales the last one counts (Gridbox 2: the first), the currencies come from Gridbox 3's own list of currencies, and an automatic exchange rate only when an exchange rate service key is set. With Gridbox 2 the prices are counted as before.
+- **Rows of the Categories element:** a click anywhere on a row of Gridbox 3's folding *Categories* element opens its subcategories, as with Gridbox 2.
+
+### 🧪 Under the hood
+
+- **Tests:** `tools/test-markup.php` (the places in a page of Gridbox 2 and 3), `tools/gridbox_check.py` (the price "from" against Gridbox's own with two overlapping sales and a second currency, on Gridbox 2 or 3); `tools/test-front.mjs` counts the cards of both versions and checks the aligned cards and the rows of the *Categories* element (`BC_CATS`).
+
 ## 1.11.1 — 2026-12-01
 
 ### 🖼️ Pictures of a category description treated like the rest of the page <!-- fix -->

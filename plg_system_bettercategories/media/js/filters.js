@@ -59,14 +59,15 @@
       const next = doc.querySelector(sel);
       if (!now || !next) return false;
     }
-    const list = document.querySelector('.bcf-root .ba-item-blog-posts');
+    // the product list element: Gridbox 2 / Gridbox 3 class
+    const list = document.querySelector('.bcf-root :is(.ba-item-blog-posts, .ba-item-category-list)');
     const nextList = list && doc.getElementById(list.id);
     if (!list || !nextList) return false;
     const wasOpen = panel().classList.contains('is-open');
     const openMenu = (document.querySelector('.bcf-pos-top:not(.bcf-is-drawer) .bcf-group[open]') || {}).dataset?.bcfKey;
     for (const [sel] of pairs) document.querySelector(sel).replaceWith(document.importNode(doc.querySelector(sel), true));
     phoneGroups();
-    ['.ba-blog-posts-header', '.ba-blog-posts-wrapper', '.ba-blog-posts-pagination-wrapper'].forEach((sel) => {
+    ['.ba-blog-posts-header', '.ba-blog-posts-wrapper', '.ba-blog-posts-pagination-wrapper', '.ba-content-controls', '.ba-content-list', '.ba-content-pagination'].forEach((sel) => {
       const a = list.querySelector(sel);
       const b = nextList.querySelector(sel);
       if (a && b) a.innerHTML = b.innerHTML;
@@ -266,7 +267,7 @@
   // the buttons next to Gridbox's sorting menu take its text size, weight, font and colour
   function matchSorting() {
     document.querySelectorAll('.bcf-tools--sort').forEach((tools) => {
-      const sel = tools.parentElement && tools.parentElement.querySelector('.blog-posts-sorting');
+      const sel = tools.parentElement && tools.parentElement.querySelector('.blog-posts-sorting, .ba-content-sorting');
       if (!sel) return;
       const c = getComputedStyle(sel);
       tools.style.setProperty('--bcf-sort-size', c.fontSize);

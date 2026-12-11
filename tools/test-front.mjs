@@ -4,7 +4,10 @@
 //   node tools/test-front.mjs [base-url]        (default http://127.0.0.1:18091 = gbx-web)
 //
 // Pages (env, paths under the base): BC_TOP  a category whose tiles have subcategories,
-//   BC_LIST a category with filters, BC_MENU (optional) a page holding the store menu module.
+//   BC_LIST a category with filters, BC_MENU (optional) a page holding the store menu module,
+//   BC_CATS (optional) a page holding a folding Categories element of Gridbox (setting "rows" on).
+// Gridbox 2 and Gridbox 3 markup are both understood (2.0.0). BC_IGNORE_ERROR (optional): a regular expression of
+// script errors of the site itself to leave out (e.g. "cookieconsent" on a copy without the consent tool's CDN).
 // Playwright: PW_CORE (playwright-core index.mjs) and PW_CHROME (headless_shell), defaults of the DGX .3 host.
 // Exit code 0 = every check passed. The browser is our own child process, always closed.
 
@@ -15,6 +18,8 @@ const BASE = (process.argv[2] || 'http://127.0.0.1:18091').replace(/\/$/, '');
 const TOP = process.env.BC_TOP || '/component/gridbox/mierniki';
 const LIST = process.env.BC_LIST || '/component/gridbox/mierniki/przenosne/multimetry';
 const MENU = process.env.BC_MENU || '';
+const CATS = process.env.BC_CATS || '';
+const IGNORE = process.env.BC_IGNORE_ERROR ? new RegExp(process.env.BC_IGNORE_ERROR) : null;
 
 const { chromium } = await import(PW);
 const results = [];
@@ -37,7 +42,7 @@ try {
   const open = async (ctx, path) => {
     const page = await ctx.newPage();
     page.errors = [];
-    page.on('pageerror', (e) => page.errors.push(e.message));
+    page.on('pageerror', (e) => { if (!IGNORE || !IGNORE.test(e.message)) page.errors.push(e.message); });
     const res = await page.goto(BASE + path, { waitUntil: 'load', timeout: 120000 });
     assert(res && res.status() === 200, `${path}: HTTP ${res && res.status()}`);
     // a cookie consent dialog (MerTools) covers the page: refused, as a visitor who wants nothing more would
@@ -114,8 +119,10 @@ try {
 
   await check('filters: a choice narrows the list and the page is signed for the statistics', async () => {
     const page = await open(desk, LIST);
-    const count = () => page.locator('.ba-blog-post').count();
+    // the product cards: Gridbox 2 / Gridbox 3
+    const count = () => page.locator('.ba-blog-post, .ba-item-category-list .ba-content-list > .ba-content-wrapper').count();
     const before = await count();
+    assert(before > 0, 'no product card in the list');
     // the option with the fewest products: it must narrow the list
     const options = page.locator('.bcf-group--field .bcf-option:has(input[type=checkbox]:not(:checked))');
     const n = await options.evaluateAll((els) => els.map((e) => parseInt((e.querySelector('.bcf-count') || {}).textContent, 10) || 1e9));
@@ -136,6 +143,56 @@ try {
     assert(!page.errors.length, page.errors.join('; '));
     await page.close();
     return `${before} → ${after} products`;
+  });
+
+  await check('product cards (setting on): cards and buttons of a row end on one line', async () => {
+    const page = await open(desk, LIST);
+    if (await page.locator('#bettercategories-cards').count() === 0) {
+      await page.close();
+      return 'skipped: setting off';
+    }
+    // per row (cards with the same top): bottoms of the cards and of their last button (Gridbox 2 / 3 classes)
+    const rows = await page.$$eval('.ba-blog-posts-wrapper > .ba-blog-post, .ba-item-category-list .ba-content-list > .ba-content-wrapper', (els) => {
+      const out = {};
+      for (const e of els) {
+        const btns = e.querySelectorAll('.ba-blog-post-add-to-cart-wrapper, .ba-content-btn');
+        const r = e.getBoundingClientRect();
+        (out[Math.round(r.top)] ||= []).push([Math.round(r.bottom), btns.length ? Math.round(btns[btns.length - 1].getBoundingClientRect().bottom) : null]);
+      }
+      return Object.values(out).filter((row) => row.length > 1);
+    });
+    assert(rows.length > 0, 'no row of two or more cards');
+    for (const row of rows) {
+      const spread = (k) => { const v = row.map((x) => x[k]).filter((x) => x !== null); return v.length ? Math.max(...v) - Math.min(...v) : 0; };
+      assert(spread(0) <= 2, `card bottoms differ by ${spread(0)} px in a row`);
+      assert(spread(1) <= 2, `button bottoms differ by ${spread(1)} px in a row`);
+    }
+    await page.close();
+    return `${rows.length} rows`;
+  });
+
+  await check('Categories element (when the page has a folding one): a click on a row opens its subcategories', async () => {
+    if (!CATS) {
+      return 'skipped: no BC_CATS page';
+    }
+    const page = await open(desk, CATS);
+    const ROW = '.ba-collapsible-categories .ba-app-sub-category.collapse-categories-list, .ba-categories-collapsible .ba-content-category-item:has(> .ba-category-btn)';
+    if (!(await page.locator(ROW).first().isVisible())) {
+      // the subcategories of the first top category are folded: opened with Gridbox's own arrow
+      await page.locator('.ba-collapsible-categories .ba-blog-post-title i.collapse-categories-list, .ba-categories-collapsible .ba-content-title .ba-category-btn').first().click();
+      await page.waitForTimeout(600);
+    }
+    const row = page.locator(ROW).first();
+    assert(await row.isVisible(), 'no visible row of a subcategory with subcategories');
+    const folded = () => row.evaluate((e) => e.closest('.ba-app-sub-category-wrapper, .ba-content-category-wrapper').classList.contains('ba-categories-collapsed'));
+    const before = await folded();
+    const url = page.url();
+    await row.locator('a').first().click();
+    await page.waitForTimeout(600);
+    assert(page.url() === url, 'the row opened a page');
+    assert(await folded() !== before, 'the row did not open or close');
+    assert(!page.errors.length, page.errors.join('; '));
+    await page.close();
   });
 
   await check('phone: filters drawer opens and closes', async () => {

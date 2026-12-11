@@ -63,7 +63,7 @@ final class Page
         if ($bodyStart === false || !GridboxList::available()) {
             return null;
         }
-        if (!preg_match('#<div\b[^>]*\sclass="(?:[^"]*\s)?ba-item-blog-posts[\s"][^>]*>#i', $body, $m, PREG_OFFSET_CAPTURE, $bodyStart)) {
+        if (!preg_match(GridboxList::LIST_TAG, $body, $m, PREG_OFFSET_CAPTURE, $bodyStart)) {
             return null;
         }
         $elStart = $m[0][1];
@@ -116,14 +116,15 @@ final class Page
         if ($state || $all) {
             $list    = GridboxList::render($appId, $categoryId, $item, $result['ids'], $query, $all ? $allMax : 0);
             $total   = $list['count'];
-            $element = $this->replaceInner($element, 'ba-blog-posts-wrapper', $list['posts']);
-            $element = $this->replaceInner($element, 'ba-blog-posts-pagination-wrapper', $list['pagination']);
+            // the cards and the pagination: classes of Gridbox 2 / Gridbox 3
+            $element = $this->replaceInner($element, 'ba-blog-posts-wrapper|ba-content-list', $list['posts']);
+            $element = $this->replaceInner($element, 'ba-blog-posts-pagination-wrapper|ba-content-pagination', $list['pagination']);
             $element = $this->sortingUrl($element, $query);
         }
         $tools = $this->tools($defs, $state, $total, $limit, $viewToggle, $showAll, $all, $allMax);
         // in the row of Gridbox's sorting menu ("Default"), right before it, when the list has that row
         if ($tools !== '' && (preg_match('#<div\b[^>]*\sclass="(?:[^"]*\s)?blog-posts-sorting-wrapper[\s"][^>]*>#i', $element, $hm, PREG_OFFSET_CAPTURE)
-            || preg_match('#<div\b[^>]*\sclass="(?:[^"]*\s)?ba-blog-posts-header[\s"][^>]*>#i', $element, $hm, PREG_OFFSET_CAPTURE))) {
+            || preg_match('#<div\b[^>]*\sclass="(?:[^"]*\s)?(?:ba-blog-posts-header|ba-content-controls)[\s"][^>]*>#i', $element, $hm, PREG_OFFSET_CAPTURE))) {
             $at      = $hm[0][1] + strlen($hm[0][0]);
             $element = substr($element, 0, $at) . str_replace('<div class="bcf-tools">', '<div class="bcf-tools bcf-tools--sort">', $tools) . substr($element, $at);
             $tools   = '';
@@ -642,10 +643,11 @@ final class Page
 
     // ---------------------------------------------------------------- the Gridbox element
 
-    /** The content of the first <div class="… $class …"> inside $html replaced. */
+    /** The content of the first <div class="… $class …"> inside $html replaced ($class: class names separated by |). */
     private function replaceInner(string $html, string $class, string $content): string
     {
-        if (!preg_match('#<div\b[^>]*\sclass="(?:[^"]*\s)?' . preg_quote($class, '#') . '[\s"][^>]*>#i', $html, $m, PREG_OFFSET_CAPTURE)) {
+        $names = implode('|', array_map(fn (string $name): string => preg_quote($name, '#'), explode('|', $class)));
+        if (!preg_match('#<div\b[^>]*\sclass="(?:[^"]*\s)?(?:' . $names . ')[\s"][^>]*>#i', $html, $m, PREG_OFFSET_CAPTURE)) {
             return $html;
         }
         $start = $m[0][1];
@@ -665,7 +667,7 @@ final class Page
             return $html;
         }
 
-        return preg_replace_callback('#(<select\b[^>]*\bclass="blog-posts-sorting"[^>]*\bdata-url=")([^"]*)(")#i', function ($m) use ($query) {
+        return preg_replace_callback('#(<select\b[^>]*\bclass="(?:blog-posts-sorting|ba-content-sorting)"[^>]*\bdata-url=")([^"]*)(")#i', function ($m) use ($query) {
             $url = html_entity_decode($m[2], ENT_QUOTES, 'UTF-8');
             if (!str_ends_with($url, 'sort-by=')) {
                 return $m[0];
